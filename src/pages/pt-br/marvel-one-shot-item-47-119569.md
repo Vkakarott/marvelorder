@@ -9,6 +9,7 @@ watchLinks:
   amazon: none
 overview: "Um casal se depara com uma arma Chitauri e usam ela para cometer crimes."
 localized_title: "Marvel One-Shot: Artigo 47"
+mcuTimelineOrder: 44
 ---
 ## TMDB Data
 ```json
