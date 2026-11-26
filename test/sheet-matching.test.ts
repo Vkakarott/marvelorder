@@ -93,6 +93,21 @@ test( 'Re-release rows fold into the original film', () => {
     expect( organized[ 'Big Film' ].premiereDate ).toBe( '2019-04-26' )
 } )
 
+test( 'A standalone row never folds into a series that shares its title', () => {
+    const organized = organizeOrderData( [
+        sheetRow( 'Spy Show Season 1 Episode 1: Pilot', 'ABC', '2015-01-06' ),
+        sheetRow( 'Spy Show', 'ONE SHOT', '2013-09-03' ),
+        sheetRow( 'Spy Show Season 1 Episode 2: Next', 'ABC', '2015-01-13' ),
+    ] )
+    const entries = Object.values<any>( organized )
+
+    expect( entries.map( entry => [ entry.title, entry.timelineType, entry.mcuTimelineOrder ] ) ).toEqual( [
+        [ 'Spy Show', 'abc', 0 ],
+        [ 'Spy Show', 'one-shot', 1 ],
+    ] )
+    expect( organized[ 'Spy Show' ].seasons[ '1' ].episodeCount ).toBe( 2 )
+} )
+
 test( 'Season episodes keep their own entry shape', () => {
     const organized = organizeOrderData( [
         sheetRow( 'Some Show Season 1 Episode 1: Pilot', 'DISNEY+', '2021-01-01' ),

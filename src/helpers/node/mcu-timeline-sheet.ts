@@ -62,65 +62,66 @@ export function matchOrderedEntryToSavedListing ( orderedEntry, savedListings ) 
     } )
 }
 
-export function organizeOrderData ( rawOrderData: MCUTimelineSheetRecord[] ) {
-    const organizedOrder = {}
+type ParsedOrderedTitle = ReturnType<typeof parseOrderedTitle>
 
-    for ( const [ mcuTimelineOrder, entry ] of rawOrderData.entries() ) {
-        const {
-            TITLE,
-            RELEASE_DATE,
-            // NOTES
-        } = entry
+function makeEntryData ( entry: MCUTimelineSheetRecord, mcuTimelineOrder: number, parsedTitle: ParsedOrderedTitle, existingData: any ) {
+    const { RELEASE_DATE } = entry
+    const { listingTitle, seasonNumber, episodeNumber, episodeTitle } = parsedTitle
+    const entryData: any = { title: listingTitle }
 
-        const {
-            listingTitle,
-            seasonNumber,
-            episodeNumber,
-            episodeTitle,
-        } = parseOrderedTitle( TITLE )
-
-        const existingData = organizedOrder[ listingTitle ] || {}
-
-        const entryData: any = {
-            title: listingTitle,
-        }
-
-        // If we don't have a premiere date
-        // set the first date as premiere date
-        if ( !existingData?.premiereDate ) {
-            entryData.mcuTimelineOrder = mcuTimelineOrder
-            entryData.premiereDate = RELEASE_DATE
-            entryData.timelineType = typeof entry.TYPE === 'string' ? makeSlug( entry.TYPE ) : makeSlug( JSON.stringify( entry.TYPE ) )
-        }
-
-        if ( seasonNumber.length > 0 ) {
-            const existingEpisodeCount = existingData.seasons?.[ seasonNumber ]?.episodeCount || 0
-
-            entryData.seasons = {
-                [ seasonNumber ]: {
-                    episodeCount: existingEpisodeCount + 1,
-                    episodes: {
-                        [ episodeNumber ]: {
-                            title: episodeTitle,
-                            premiereDate: RELEASE_DATE,
-                            mcuTimelineOrder,
-                        },
-                    },
-                },
-            }
-
-            // If this is episode 1, add it's date as the season's release date
-            if ( episodeNumber === '1' ) {
-                entryData.seasons[ seasonNumber ].mcuTimelineOrder = mcuTimelineOrder
-                entryData.seasons[ seasonNumber ].premiereDate = RELEASE_DATE
-            }
-        }
-
-        // Merge new data with existing data
-        organizedOrder[ listingTitle ] = deepmerge( existingData, entryData )
+    // The first row of an entry sets its premiere date, order and type
+    if ( !existingData?.premiereDate ) {
+        entryData.mcuTimelineOrder = mcuTimelineOrder
+        entryData.premiereDate = RELEASE_DATE
+        entryData.timelineType = typeof entry.TYPE === 'string' ? makeSlug( entry.TYPE ) : makeSlug( JSON.stringify( entry.TYPE ) )
     }
 
-    return organizedOrder
+    if ( seasonNumber.length > 0 ) {
+        const existingEpisodeCount = existingData.seasons?.[ seasonNumber ]?.episodeCount || 0
+        const episode = { title: episodeTitle, premiereDate: RELEASE_DATE, mcuTimelineOrder }
+        const season: any = { episodeCount: existingEpisodeCount + 1, episodes: { [ episodeNumber ]: episode } }
+
+        // Episode 1 dates the season
+        if ( episodeNumber === '1' ) {
+            season.mcuTimelineOrder = mcuTimelineOrder
+            season.premiereDate = RELEASE_DATE
+        }
+
+        entryData.seasons = { [ seasonNumber ]: season }
+    }
+
+    return entryData
+}
+
+// A film or one-shot can share its title with a series (Agent Carter), so
+// standalone rows and season rows are grouped apart and never merge.
+function groupOrderData ( rawOrderData: MCUTimelineSheetRecord[] ) {
+    const seriesEntries: Record<string, any> = {}
+    const standaloneEntries: Record<string, any> = {}
+
+    for ( const [ mcuTimelineOrder, entry ] of rawOrderData.entries() ) {
+        const parsedTitle = parseOrderedTitle( entry.TITLE )
+        const group = parsedTitle.seasonNumber.length > 0 ? seriesEntries : standaloneEntries
+        const existingData = group[ parsedTitle.listingTitle ] || {}
+
+        group[ parsedTitle.listingTitle ] = deepmerge( existingData, makeEntryData( entry, mcuTimelineOrder, parsedTitle, existingData ) )
+    }
+
+    return { seriesEntries, standaloneEntries }
+}
+
+// Keyed by title in sheet order; a standalone entry whose title a series also
+// uses gets a suffixed key so the series keeps the plain title.
+export function organizeOrderData ( rawOrderData: MCUTimelineSheetRecord[] ) {
+    const { seriesEntries, standaloneEntries } = groupOrderData( rawOrderData )
+    const keyedEntries = [
+        ...Object.entries( seriesEntries ),
+        ...Object.entries( standaloneEntries ).map( ( [ title, entry ] ) => [ title in seriesEntries ? `${ title } (standalone)` : title, entry ] ),
+    ]
+
+    keyedEntries.sort( ( [ , entryA ], [ , entryB ] ) => entryA.mcuTimelineOrder - entryB.mcuTimelineOrder )
+
+    return Object.fromEntries( keyedEntries )
 }
 
 // Notes only matter below the details rows at the top of the sheet

@@ -87,6 +87,20 @@ test( 'Authoritative release date overrides replace stale or missing studio date
     expect( brandNewDay.release_date ).toBe( '2026-07-31' )
 } )
 
+test( 'One-shots use their US home media release instead of the earliest foreign one', () => {
+    const itemFortySeven = normalizeListingObservation(
+        { id: 119569, title: 'Marvel One-Shot: Item 47', release_date: '2012-08-29' } as any,
+        {},
+    )
+    const agentCarter = normalizeListingObservation(
+        { id: 211387, title: 'Marvel One-Shot: Agent Carter', release_date: '2013-10-04' } as any,
+        {},
+    )
+
+    expect( itemFortySeven.release_date ).toBe( '2012-09-25' )
+    expect( agentCarter.release_date ).toBe( '2013-09-03' )
+} )
+
 test( 'Title-scoped studio dates resolve duplicate TMDB observations', () => {
     const doomsday = normalizeListingObservation(
         {

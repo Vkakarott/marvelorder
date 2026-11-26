@@ -73,6 +73,23 @@ const authoritativeReleaseDateOverrides: Array<AuthoritativeReleaseDateOverride 
         verifiedAt: '2026-07-27',
         titleIncludes: 'visionquest',
     },
+    // One-shots premiered on US home media; TMDB's primary date is a foreign disc
+    {
+        id: 119569,
+        dateField: 'release_date',
+        sourceUrl: 'https://en.wikipedia.org/wiki/Item_47',
+        value: '2012-09-25',
+        verifiedAt: '2026-11-25',
+        titleIncludes: 'item 47',
+    },
+    {
+        id: 211387,
+        dateField: 'release_date',
+        sourceUrl: 'https://en.wikipedia.org/wiki/Agent_Carter_(film)',
+        value: '2013-09-03',
+        verifiedAt: '2026-11-25',
+        titleIncludes: 'agent carter',
+    },
 ]
 
 function isMeaningfulString ( value: unknown ): value is string {

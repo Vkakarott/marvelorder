@@ -20,8 +20,7 @@ import {
 } from '~/src/helpers/node/readme.ts'
 
 import {
-    getListingDetailsFromPaths,
-    getListingFiles,
+    getAllListings,
     getUpcomingListings,
 } from '~/src/helpers/node/listing-files.ts'
 import {
@@ -121,12 +120,8 @@ async function fetchSheetRecords ( existingCount: number ): Promise<SheetRecords
 }
 
 ( async () => {
-    const listingFiles = await getListingFiles()
-
-    // console.log( 'listingFiles', listingFiles )
-
-    const listingsDetails = await getListingDetailsFromPaths( listingFiles )
-    const allListings = listingsDetails.map( ( details: any ) => details.listing )
+    // Normalized like the site reads them, so release date overrides reach the matcher
+    const allListings = await getAllListings()
 
     const orderableListings = new FilteredListings( {
         listings: allListings,

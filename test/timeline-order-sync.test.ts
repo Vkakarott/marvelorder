@@ -103,7 +103,7 @@ async function planFromCheckedInData () {
     return { plan, sheet, listings, finalOrders }
 }
 
-test( 'Every matchable sheet entry finds exactly one listing, bar one known date gap', async () => {
+test( 'Every matchable sheet entry finds exactly one listing', async () => {
     const { plan, sheet } = await planFromCheckedInData()
     const { organizeOrderData } = await import( '~/src/helpers/node/mcu-timeline-sheet.ts' )
     const { matchableOrderedTypes } = await import( '~/src/helpers/node/timeline-order-sync.ts' )
@@ -111,9 +111,18 @@ test( 'Every matchable sheet entry finds exactly one listing, bar one known date
     const matchedOrders = new Set( plan.matches.map( match => match.entry.mcuTimelineOrder ) )
     const unmatched = matchable.filter( entry => !matchedOrders.has( entry.mcuTimelineOrder ) )
 
-    // Item 47 is 27 days apart (home video release against TMDB), past the tolerance
-    expect( unmatched.map( entry => entry.title ) ).toEqual( [ 'Item 47' ] )
+    expect( unmatched.map( entry => entry.title ) ).toEqual( [] )
     expect( new Set( plan.matches.map( match => match.listing.id ) ).size ).toBe( plan.matches.length )
+} )
+
+test( 'One-shots dated by their US home media release match their own listing', async () => {
+    const { plan } = await planFromCheckedInData()
+    const listingIdOf = ( title: string, timelineType: string ) => plan.matches
+        .find( match => match.entry.title === title && match.entry.timelineType === timelineType )?.listing.id
+
+    expect( listingIdOf( 'Item 47', 'one-shot' ) ).toBe( 119569 )
+    expect( listingIdOf( 'Agent Carter', 'one-shot' ) ).toBe( 211387 )
+    expect( listingIdOf( 'Agent Carter', 'abc' ) ).toBe( 61550 )
 } )
 
 test( 'After the plan every ordered listing is numbered by the current sheet', async () => {
