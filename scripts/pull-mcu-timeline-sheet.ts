@@ -5,6 +5,7 @@ import axios from 'axios'
 import type { MCUTimelineSheetRecord } from '~/src/helpers/types'
 
 import { storePath } from '~/src/config.ts'
+import { makeListingEndpoint } from '~/src/helpers/listing.ts'
 
 import {
     parseSheetRecords,
@@ -15,8 +16,9 @@ import { checkPlanBudget, planTimelineOrderSync } from '~/src/helpers/node/timel
 import { parseSheetCsv } from '~/src/helpers/node/mcu-timeline-csv.ts'
 import {
     makeInUniverseMarkdown,
+    makeReadmeListingLinks,
     makeUpcomingListingsMarkdown,
-    updateReadmeListContent,
+    refreshReadmeList,
 } from '~/src/helpers/node/readme.ts'
 
 import {
@@ -44,6 +46,8 @@ const typesReadmeMap = {
     'disney-plus-netflix': '🟥 Netflix',
     'disney-plus': '🏰 Disney+',
     'hulu': '🟩 Hulu',
+    'web-series': '📱 Web Series',
+    'one-shot': '▶️ One-Shot',
 }
 
 function buildReadmeList ( matchesMap: Map<number, any> ) {
@@ -51,12 +55,13 @@ function buildReadmeList ( matchesMap: Map<number, any> ) {
 
     const readmeListLines = matches.map( ( match: any, index ) => {
         const { listing, timelineType } = match
+        const { titleLink, editLink } = makeReadmeListingLinks( { title: listing.title, endpoint: makeListingEndpoint( listing ) } )
         const parts = [
             '',
             `<kbd>${ index + 1 }</kbd>`,
-            `[${ listing.title }](https://marvelorder.com${ listing.endpoint })`,
+            titleLink,
             typesReadmeMap[ timelineType ],
-            `[Edit](${ listing.githubEditUrl })`,
+            editLink,
         ]
 
         return parts.join( ' - ' ).trim()
@@ -193,34 +198,11 @@ async function fetchSheetRecords ( existingCount: number ): Promise<SheetRecords
 
     const matches = new Map( plan.matches.map( ( { listing, entry } ) => [ listing.id, { ...entry, listing } ] ) )
 
-    console.log( 'Updating README viewing-order-list' )
+    console.log( 'Updating README lists' )
 
-    const updatedList = buildReadmeList( matches )
-
-    // // console.log( 'updatedList', updatedList )
-
-    await updateReadmeListContent( updatedList, 'viewing-order-list' )
-
-    console.log( 'Done' )
-
-    console.log( 'Updating README in-universe-list' )
-
-    const inUniverseList = await makeInUniverseMarkdown()
-
-    // console.log( 'updatedList', updatedList )
-
-    await updateReadmeListContent( inUniverseList, 'in-universe-list' )
-
-    console.log( 'Done' )
-
-    console.log( 'Updating README upcoming-list' )
-
-    const upcomingListings = await getUpcomingListings()
-
-    // Generate markdown
-    const newUpcomingMarkdown = makeUpcomingListingsMarkdown( upcomingListings )
-
-    await updateReadmeListContent( newUpcomingMarkdown, 'upcoming-list' )
+    await refreshReadmeList( 'viewing-order-list', () => buildReadmeList( matches ) )
+    await refreshReadmeList( 'in-universe-list', makeInUniverseMarkdown )
+    await refreshReadmeList( 'upcoming-list', async () => makeUpcomingListingsMarkdown( await getUpcomingListings() ) )
 
     console.log( 'Done' )
 

@@ -1,12 +1,14 @@
 import fs from 'fs-extra'
 import os from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { getUpcomingListings } from '~/src/helpers/node/listing-files.ts'
 import { ensureMappedListings } from '~/src/helpers/node/listing.ts'
 import {
+    makeReadmeListingLinks,
     makeUpcomingListingsMarkdown,
+    refreshReadmeList,
     updateMarkdownContent,
     updateReadmeListContent,
 } from '~/src/helpers/node/readme.ts'
@@ -57,9 +59,31 @@ test( 'Can preserve year-only release precision in upcoming Markdown', () => {
         } as any,
     ] )
 
+    vi.stubEnv( 'PUBLIC_SITE_URL', '' )
+    vi.stubEnv( 'URL', '' )
+
     const markdown = makeUpcomingListingsMarkdown( [ listing ] )
 
-    expect( markdown ).toContain( '- 2028 - [Ghost Rider]' )
+    vi.unstubAllEnvs()
+
+    expect( markdown ).toContain( '- 2028 - Ghost Rider - [Edit]' )
+} )
+
+test( 'README links use the configured site and the listing file in this repository', () => {
+    const listing = { title: 'Iron Man', endpoint: '/pt-br/iron-man-1726' }
+
+    expect( makeReadmeListingLinks( listing, 'https://cinearc.example/' ) ).toEqual( {
+        titleLink: '[Iron Man](https://cinearc.example/pt-br/iron-man-1726)',
+        editLink: '[Edit](src/pages/pt-br/iron-man-1726.md)',
+    } )
+    expect( makeReadmeListingLinks( listing, '' ).titleLink ).toBe( 'Iron Man' )
+} )
+
+test( 'Generated README lists never point at the upstream site or repository', async () => {
+    const markdown = makeUpcomingListingsMarkdown( await getUpcomingListings() )
+
+    expect( markdown ).not.toContain( 'marvelorder.com' )
+    expect( markdown ).not.toContain( 'ThatGuySam' )
 } )
 
 test( 'Can catch missing start marker', async () => {
@@ -97,4 +121,40 @@ test( 'Updates README lists that still have their markers', async () => {
     expect( await fs.readFile( readmePath, 'utf8' ) ).toContain( '<!-- start-upcoming-list -->Fresh<!-- end-upcoming-list -->' )
 
     await fs.remove( directory )
+} )
+
+test( 'A list whose source fails keeps its last README content', async () => {
+    const directory = await fs.mkdtemp( join( os.tmpdir(), 'readme-' ) )
+    const readmePath = join( directory, 'README.md' )
+
+    await fs.writeFile( readmePath, testMarkdown )
+
+    const refreshed = await refreshReadmeList( 'upcoming-list', async () => {
+        throw new Error( 'Request failed with status code 404' )
+    }, readmePath )
+
+    expect( refreshed ).toBe( false )
+    expect( await fs.readFile( readmePath, 'utf8' ) ).toBe( testMarkdown )
+
+    await fs.remove( directory )
+} )
+
+test( 'A list whose source works is written between its markers', async () => {
+    const directory = await fs.mkdtemp( join( os.tmpdir(), 'readme-' ) )
+    const readmePath = join( directory, 'README.md' )
+
+    await fs.writeFile( readmePath, testMarkdown )
+
+    expect( await refreshReadmeList( 'upcoming-list', async () => 'Fresh', readmePath ) ).toBe( true )
+    expect( await fs.readFile( readmePath, 'utf8' ) ).toContain( '<!-- start-upcoming-list -->Fresh<!-- end-upcoming-list -->' )
+
+    await fs.remove( directory )
+} )
+
+test( 'Undated upcoming listings read as TBA', () => {
+    const [ listing ] = ensureMappedListings( [
+        { id: 1030022, slug: 'armor-wars', title: 'Armor Wars', release_date: '', tags: [ 'movie' ] } as any,
+    ] )
+
+    expect( makeUpcomingListingsMarkdown( [ listing ] ) ).toContain( '- TBA - ' )
 } )

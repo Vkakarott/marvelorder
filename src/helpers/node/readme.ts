@@ -34,12 +34,30 @@ export function updateMarkdownContent ( options: any = {} ) {
     return newReadmeListContent
 }
 
+function getReadmeSiteUrl (): string {
+    return process.env.PUBLIC_SITE_URL || process.env.URL || ''
+}
+
+// Titles link to the deployed site when its URL is configured; Edit links are
+// relative so they open the listing file in whichever repository hosts the README.
+export function makeReadmeListingLinks (
+    listing: { title: string, endpoint: string },
+    siteUrl = getReadmeSiteUrl(),
+): { titleLink: string, editLink: string } {
+    const siteOrigin = siteUrl.replace( /\/+$/, '' )
+
+    return {
+        titleLink: siteOrigin ? `[${ listing.title }](${ siteOrigin }${ listing.endpoint })` : listing.title,
+        editLink: `[Edit](src/pages${ listing.endpoint }.md)`,
+    }
+}
+
 export function makeUpcomingListingsMarkdown ( upcomingListings: MappedListing[] ) {
     const markdownLines = upcomingListings.map( ( mappedListing ) => {
         // console.log( 'mappedListing.date', mappedListing.date )
 
         const dateString = mappedListing.dateString
-        let displayDate = dateString
+        let displayDate = dateString || 'TBA'
 
         if ( /^\d{4}-\d{2}-\d{2}$/.test( dateString ) ) {
             displayDate = mappedListing.date.toJSDate().toLocaleDateString( 'en-US', { month: 'long', day: 'numeric', year: 'numeric' } )
@@ -48,12 +66,12 @@ export function makeUpcomingListingsMarkdown ( upcomingListings: MappedListing[]
             displayDate = mappedListing.date.toJSDate().toLocaleDateString( 'en-US', { month: 'long', year: 'numeric' } )
         }
 
+        const { titleLink, editLink } = makeReadmeListingLinks( mappedListing )
         const lineParts = [
             '',
             displayDate,
-            `[${ mappedListing.title }](https://marvelorder.com${ mappedListing.endpoint })`,
-            // typesReadmeMap[ timelineType ],
-            `[Edit](${ mappedListing.githubEditUrl })`,
+            titleLink,
+            editLink,
         ]
 
         return lineParts.join( ' - ' ).trim()
@@ -93,6 +111,23 @@ export async function updateReadmeListContent (
     return true
 }
 
+// A list whose source fails (e.g. a retired upstream API) keeps its last
+// README content instead of failing the whole sync (ADR-001).
+export async function refreshReadmeList (
+    markerString: string,
+    buildListMarkdown: () => Promise<string> | string,
+    readmePath = './README.md',
+): Promise<boolean> {
+    try {
+        return await updateReadmeListContent( await buildListMarkdown(), markerString, readmePath )
+    }
+    catch ( error ) {
+        console.warn( `README ${ markerString } skipped, keeping its last content: ${ ( error as Error ).message }` )
+
+        return false
+    }
+}
+
 const inUniverseTypeMap = {
     'series': '📺 Series',
     'movie': '🎬 Movie',
@@ -112,13 +147,13 @@ export async function makeInUniverseMarkdown () {
 
         // console.log( 'inUniverseEntry', inUniverseEntry )
 
+        const { titleLink, editLink } = makeReadmeListingLinks( mappedListing )
         const lineParts = [
             '',
             `<kbd>${ index + 1 }</kbd>`,
-            // mappedListing.date.toLocaleString({ month: 'long', day: 'numeric', year: 'numeric' }),
-            `[${ mappedListing.title }](https://marvelorder.com${ mappedListing.endpoint })`,
+            titleLink,
             inUniverseTypeMap[ inUniverseEntry.type ] || '⁇',
-            `[Edit](${ mappedListing.githubEditUrl })`,
+            editLink,
         ]
 
         return lineParts.join( ' - ' ).trim()
